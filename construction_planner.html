@@ -1,0 +1,1345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Construction Project Resource Planner</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,300&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+<style>
+:root{
+  --ink:#0d1117;--ink2:#24292f;--ink3:#57606a;
+  --paper:#f6f8fa;--card:#ffffff;--border:#d0d7de;
+  --accent:#1a56a0;--accent2:#0e3d78;--gold:#c9920a;
+  --green:#1a7a45;--red:#c0392b;--purple:#6b3fa0;
+  --orange:#b45309;
+  --tag-bg:#e8f0fe;--tag-text:#1a56a0;
+  --radius:10px;--shadow:0 2px 12px rgba(0,0,0,.08);
+  --font-head:'Syne',sans-serif;--font-body:'DM Sans',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font-body);background:var(--paper);color:var(--ink);min-height:100vh;font-size:14px}
+
+/* ── TOP BAR ── */
+.topbar{background:var(--accent2);color:#fff;padding:0 28px;height:56px;display:flex;align-items:center;gap:16px;position:sticky;top:0;z-index:100;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.topbar-logo{font-family:var(--font-head);font-size:18px;font-weight:800;letter-spacing:-.5px}
+.topbar-logo span{color:var(--gold)}
+.topbar-sub{font-size:12px;color:#a0b4cc;margin-left:2px}
+.topbar-right{margin-left:auto;display:flex;gap:8px}
+
+/* ── LAYOUT ── */
+.shell{display:grid;grid-template-columns:220px 1fr;min-height:calc(100vh - 56px)}
+
+/* ── SIDEBAR ── */
+.sidebar{background:#fff;border-right:1px solid var(--border);padding:20px 0;position:sticky;top:56px;height:calc(100vh - 56px);overflow-y:auto}
+.sidebar-section{padding:0 14px;margin-bottom:6px;font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--ink3)}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 16px;cursor:pointer;border-left:3px solid transparent;font-size:13.5px;font-weight:500;color:var(--ink2);transition:all .15s;user-select:none}
+.nav-item:hover{background:var(--paper);color:var(--accent)}
+.nav-item.active{background:#e8f0fe;border-left-color:var(--accent);color:var(--accent);font-weight:600}
+.nav-item .dot{width:7px;height:7px;border-radius:50%;background:var(--border);flex-shrink:0}
+.nav-item.active .dot,.nav-item.done .dot{background:var(--green)}
+.nav-item.done{color:var(--green)}
+.nav-divider{height:1px;background:var(--border);margin:12px 16px}
+
+/* ── MAIN ── */
+.main{padding:28px 32px;max-width:960px}
+.page{display:none}.page.active{display:block}
+.page-title{font-family:var(--font-head);font-size:22px;font-weight:800;color:var(--ink);margin-bottom:4px}
+.page-sub{font-size:13px;color:var(--ink3);margin-bottom:22px}
+.page-header{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:22px}
+
+/* ── CARDS ── */
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:20px 22px;margin-bottom:18px;box-shadow:var(--shadow)}
+.card-title{font-family:var(--font-head);font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--accent2);margin-bottom:14px;display:flex;align-items:center;gap:7px}
+.card-title .badge{background:var(--accent);color:#fff;font-size:10px;padding:2px 7px;border-radius:20px;font-family:var(--font-body);letter-spacing:0;text-transform:none;font-weight:600}
+
+/* ── FORMS ── */
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.form-grid.cols3{grid-template-columns:1fr 1fr 1fr}
+.form-group{display:flex;flex-direction:column;gap:5px}
+.form-group.full{grid-column:1/-1}
+label{font-size:12px;font-weight:600;color:var(--ink2);letter-spacing:.2px}
+input,select,textarea{font-family:var(--font-body);font-size:13.5px;border:1px solid var(--border);border-radius:7px;padding:8px 11px;color:var(--ink);background:#fff;transition:border .15s,box-shadow .15s;width:100%}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(26,86,160,.12)}
+textarea{resize:vertical;min-height:70px}
+select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2357606a' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;padding-right:30px}
+
+/* ── DYNAMIC ROWS TABLE ── */
+.dyn-table{width:100%;border-collapse:collapse;font-size:13px}
+.dyn-table th{background:var(--accent2);color:#fff;font-family:var(--font-head);font-weight:600;font-size:11.5px;letter-spacing:.3px;padding:8px 10px;text-align:left}
+.dyn-table th:first-child{border-radius:6px 0 0 0}.dyn-table th:last-child{border-radius:0 6px 0 0}
+.dyn-table td{padding:6px 8px;border-bottom:1px solid #eef0f3;vertical-align:middle}
+.dyn-table tr:hover td{background:#f8fafc}
+.dyn-table input,.dyn-table select{border:1px solid #e0e4ea;border-radius:5px;padding:5px 8px;font-size:12.5px;background:#fff}
+.dyn-table input:focus,.dyn-table select:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 2px rgba(26,86,160,.1)}
+.row-num{width:32px;text-align:center;font-size:11px;color:var(--ink3);font-weight:600}
+.btn-icon{background:none;border:none;cursor:pointer;padding:4px 6px;border-radius:5px;font-size:15px;line-height:1;transition:background .15s}
+.btn-icon:hover{background:#fee2e2}
+.btn-icon.add:hover{background:#dcfce7}
+.tbl-foot{display:flex;align-items:center;gap:10px;padding:10px 0 0}
+
+/* ── BUTTONS ── */
+.btn{font-family:var(--font-body);font-weight:600;font-size:13px;padding:9px 18px;border-radius:7px;border:none;cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:all .15s;letter-spacing:.1px}
+.btn-primary{background:var(--accent);color:#fff}.btn-primary:hover{background:var(--accent2)}
+.btn-outline{background:#fff;border:1.5px solid var(--border);color:var(--ink2)}.btn-outline:hover{border-color:var(--accent);color:var(--accent)}
+.btn-gold{background:var(--gold);color:#fff}.btn-gold:hover{background:#a77a07}
+.btn-green{background:var(--green);color:#fff}.btn-green:hover{background:#14623a}
+.btn-sm{padding:6px 13px;font-size:12px}
+.btn-xl{padding:13px 28px;font-size:15px;border-radius:9px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+
+/* ── SCOPE TAGS ── */
+.tag-group{display:flex;flex-wrap:wrap;gap:7px;margin-top:6px}
+.tag{padding:5px 12px;border-radius:20px;border:1.5px solid var(--border);font-size:12.5px;cursor:pointer;user-select:none;transition:all .15s;font-weight:500}
+.tag.selected{background:var(--tag-bg);border-color:var(--accent);color:var(--accent);font-weight:600}
+
+/* ── PROGRESS STEPS ── */
+.steps{display:flex;gap:0;margin-bottom:26px}
+.step{flex:1;position:relative}
+.step-inner{display:flex;flex-direction:column;align-items:center;gap:5px}
+.step-circle{width:30px;height:30px;border-radius:50%;border:2px solid var(--border);background:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;color:var(--ink3);z-index:1;transition:all .2s}
+.step.active .step-circle{border-color:var(--accent);background:var(--accent);color:#fff}
+.step.done .step-circle{border-color:var(--green);background:var(--green);color:#fff}
+.step-label{font-size:10.5px;font-weight:600;color:var(--ink3);text-align:center;letter-spacing:.2px}
+.step.active .step-label{color:var(--accent)}
+.step.done .step-label{color:var(--green)}
+.step::before{content:'';position:absolute;top:15px;left:-50%;width:100%;height:2px;background:var(--border);z-index:0}
+.step:first-child::before{display:none}
+.step.done::before,.step.active::before{background:var(--green)}
+
+/* ── OUTPUT PANEL ── */
+.output-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:20px}
+.output-card{background:#fff;border:1.5px solid var(--border);border-radius:var(--radius);padding:18px 16px;text-align:center;cursor:pointer;transition:all .2s}
+.output-card:hover{border-color:var(--accent);box-shadow:0 4px 16px rgba(26,86,160,.1);transform:translateY(-2px)}
+.output-card.selected{border-color:var(--accent);background:#e8f0fe}
+.output-icon{font-size:32px;margin-bottom:8px}
+.output-name{font-family:var(--font-head);font-size:14px;font-weight:700;color:var(--ink2);margin-bottom:3px}
+.output-desc{font-size:11.5px;color:var(--ink3)}
+
+/* ── GENERATE SECTION ── */
+.generate-box{background:linear-gradient(135deg,var(--accent2) 0%,#1a4a8a 100%);border-radius:12px;padding:28px 28px;color:#fff;text-align:center;margin-bottom:20px}
+.generate-box h2{font-family:var(--font-head);font-size:20px;font-weight:800;margin-bottom:8px}
+.generate-box p{font-size:13px;color:#a0b4cc;margin-bottom:20px}
+.gen-btns{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.btn-gen{padding:11px 22px;border-radius:8px;border:none;cursor:pointer;font-family:var(--font-body);font-weight:700;font-size:13.5px;display:inline-flex;align-items:center;gap:8px;transition:all .15s}
+.btn-gen:disabled{opacity:.5;cursor:not-allowed}
+.btn-pdf{background:#e74c3c;color:#fff}.btn-pdf:hover:not(:disabled){background:#c0392b}
+.btn-xlsx{background:#27ae60;color:#fff}.btn-xlsx:hover:not(:disabled){background:#219a52}
+.btn-word{background:#2980b9;color:#fff}.btn-word:hover:not(:disabled){background:#1f6fa3}
+.btn-all{background:var(--gold);color:#fff}.btn-all:hover:not(:disabled){background:#a77a07}
+
+/* ── STATUS / SPINNER ── */
+.status-bar{background:#fff;border:1px solid var(--border);border-radius:8px;padding:12px 16px;display:none;align-items:center;gap:12px;margin-bottom:16px}
+.status-bar.show{display:flex}
+.spinner{width:20px;height:20px;border:2.5px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+.status-text{font-size:13px;color:var(--ink2)}
+
+/* ── PREVIEW ── */
+.preview-section{background:#fff;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.preview-tabs{display:flex;border-bottom:1px solid var(--border);background:#f6f8fa}
+.preview-tab{padding:10px 16px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--ink3);border-bottom:2.5px solid transparent;margin-bottom:-1px;transition:all .15s}
+.preview-tab.active{color:var(--accent);border-bottom-color:var(--accent);background:#fff}
+.preview-content{padding:20px;display:none;max-height:420px;overflow-y:auto}
+.preview-content.active{display:block}
+.preview-table{width:100%;border-collapse:collapse;font-size:12px}
+.preview-table th{background:var(--accent2);color:#fff;padding:7px 10px;text-align:left;font-size:11.5px;font-weight:600}
+.preview-table td{padding:6px 10px;border-bottom:1px solid #eef0f3}
+.preview-table tr:nth-child(even) td{background:#f8fafc}
+
+/* ── MISC ── */
+.info-note{background:#e8f0fe;border-left:3px solid var(--accent);border-radius:0 7px 7px 0;padding:10px 14px;font-size:12.5px;color:var(--accent2);margin-bottom:16px}
+.success-toast{position:fixed;bottom:24px;right:24px;background:var(--green);color:#fff;padding:12px 20px;border-radius:8px;font-weight:600;font-size:13px;display:none;align-items:center;gap:8px;box-shadow:0 4px 16px rgba(0,0,0,.2);z-index:999;animation:slideUp .3s ease}
+@keyframes slideUp{from{transform:translateY(20px);opacity:0}to{transform:translateY(0);opacity:1}}
+.req{color:var(--red);font-size:10px}
+.section-nav{display:flex;justify-content:space-between;margin-top:22px;padding-top:18px;border-top:1px solid var(--border)}
+.summary-item{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eef;font-size:13px}
+.summary-val{font-weight:600;color:var(--accent2)}
+.char-count{font-size:10.5px;color:var(--ink3);text-align:right;margin-top:2px}
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div>
+    <div class="topbar-logo">CONPLAN<span>PRO</span></div>
+    <div class="topbar-sub">Construction Project Resource Planner</div>
+  </div>
+  <div class="topbar-right">
+    <button class="btn btn-outline btn-sm" onclick="resetAll()">🔄 Reset</button>
+    <button class="btn btn-primary btn-sm" onclick="goTo('output')">⚡ Generate Output</button>
+  </div>
+</div>
+
+<div class="shell">
+<!-- SIDEBAR -->
+<nav class="sidebar">
+  <div style="padding:0 16px 12px">
+    <div class="sidebar-section">Input Sections</div>
+  </div>
+  <div class="nav-item active" id="nav-project" onclick="goTo('project')">
+    <span class="dot"></span> Project Details
+  </div>
+  <div class="nav-item" id="nav-manpower" onclick="goTo('manpower')">
+    <span class="dot"></span> Manpower Plan
+  </div>
+  <div class="nav-item" id="nav-equipment" onclick="goTo('equipment')">
+    <span class="dot"></span> Equipment Plan
+  </div>
+  <div class="nav-item" id="nav-schedule" onclick="goTo('schedule')">
+    <span class="dot"></span> Work Schedule
+  </div>
+  <div class="nav-item" id="nav-extra" onclick="goTo('extra')">
+    <span class="dot"></span> Additional Info
+  </div>
+  <div class="nav-divider"></div>
+  <div class="sidebar-section">Output</div>
+  <div class="nav-item" id="nav-output" onclick="goTo('output')">
+    <span class="dot" style="background:var(--gold)"></span> Generate & Export
+  </div>
+</nav>
+
+<!-- MAIN -->
+<div class="main">
+
+<!-- ══ PAGE: PROJECT ══ -->
+<div class="page active" id="page-project">
+  <div class="page-title">📋 Project Details</div>
+  <div class="page-sub">Enter the core project information. All starred fields are required.</div>
+
+  <div class="card">
+    <div class="card-title">🏗 Basic Information</div>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>Project Name <span class="req">*</span></label>
+        <input type="text" id="proj-name" placeholder="e.g. Construction of Clear Water Transmission"/>
+      </div>
+      <div class="form-group">
+        <label>Package Number</label>
+        <input type="text" id="proj-pkg" placeholder="e.g. KWASA/KWSP-2/ADB/W-05"/>
+      </div>
+      <div class="form-group">
+        <label>Client / Owner <span class="req">*</span></label>
+        <input type="text" id="proj-client" placeholder="e.g. Khulna Water Supply Authority"/>
+      </div>
+      <div class="form-group">
+        <label>Funding Agency</label>
+        <input type="text" id="proj-funder" placeholder="e.g. Asian Development Bank (ADB)"/>
+      </div>
+      <div class="form-group">
+        <label>Location <span class="req">*</span></label>
+        <input type="text" id="proj-location" placeholder="e.g. Khulna City, Bangladesh"/>
+      </div>
+      <div class="form-group">
+        <label>Project Type</label>
+        <select id="proj-type">
+          <option value="">-- Select --</option>
+          <option>Pipeline / Water Supply</option>
+          <option>Road / Highway</option>
+          <option>Building / Structure</option>
+          <option>Infrastructure</option>
+          <option>Drainage / Sewerage</option>
+          <option>Bridge / Culvert</option>
+          <option>Other</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Contract Duration</label>
+        <input type="text" id="proj-duration" placeholder="e.g. 24 Months"/>
+      </div>
+      <div class="form-group">
+        <label>Project Length / Size</label>
+        <input type="text" id="proj-size" placeholder="e.g. 25 km pipeline"/>
+      </div>
+      <div class="form-group">
+        <label>Start Date</label>
+        <input type="date" id="proj-start"/>
+      </div>
+      <div class="form-group">
+        <label>End Date</label>
+        <input type="date" id="proj-end"/>
+      </div>
+      <div class="form-group">
+        <label>Contract Value (Optional)</label>
+        <input type="text" id="proj-value" placeholder="e.g. USD 12,500,000"/>
+      </div>
+      <div class="form-group">
+        <label>Project Manager</label>
+        <input type="text" id="proj-pm" placeholder="Name of Project Manager"/>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">📝 Project Description</div>
+    <div class="form-group">
+      <label>Project Overview / Objectives</label>
+      <textarea id="proj-overview" rows="4" placeholder="Describe the project objectives, background and key goals..."></textarea>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">🔧 Scope of Work</div>
+    <div class="info-note">Click to toggle scope items, or type custom items below.</div>
+    <div class="tag-group" id="scope-tags">
+      <span class="tag selected" data-val="HDD Drilling" onclick="toggleTag(this)">HDD Drilling</span>
+      <span class="tag selected" data-val="Trenching" onclick="toggleTag(this)">Trenching</span>
+      <span class="tag selected" data-val="Pipe Laying" onclick="toggleTag(this)">Pipe Laying</span>
+      <span class="tag selected" data-val="Survey & Design Verification" onclick="toggleTag(this)">Survey & Design</span>
+      <span class="tag selected" data-val="Testing & Commissioning" onclick="toggleTag(this)">Testing & Commissioning</span>
+      <span class="tag selected" data-val="Operation & Maintenance" onclick="toggleTag(this)">O&M</span>
+      <span class="tag" data-val="Road Reinstatement" onclick="toggleTag(this)">Road Reinstatement</span>
+      <span class="tag" data-val="Civil Works" onclick="toggleTag(this)">Civil Works</span>
+      <span class="tag" data-val="Welding & Jointing" onclick="toggleTag(this)">Welding & Jointing</span>
+      <span class="tag" data-val="Backfilling & Compaction" onclick="toggleTag(this)">Backfilling</span>
+      <span class="tag" data-val="Utility Coordination" onclick="toggleTag(this)">Utility Coordination</span>
+      <span class="tag" data-val="Traffic Management" onclick="toggleTag(this)">Traffic Management</span>
+      <span class="tag" data-val="Environmental Management" onclick="toggleTag(this)">EHS / Environmental</span>
+      <span class="tag" data-val="Mobilisation & Demobilisation" onclick="toggleTag(this)">Mobilisation</span>
+    </div>
+    <div class="form-group" style="margin-top:12px">
+      <label>Additional / Custom Scope Items</label>
+      <textarea id="scope-custom" rows="2" placeholder="Type any additional scope items, one per line..."></textarea>
+    </div>
+  </div>
+
+  <div class="section-nav">
+    <div></div>
+    <button class="btn btn-primary" onclick="goTo('manpower')">Next: Manpower Plan →</button>
+  </div>
+</div>
+
+<!-- ══ PAGE: MANPOWER ══ -->
+<div class="page" id="page-manpower">
+  <div class="page-title">👷 Manpower Plan</div>
+  <div class="page-sub">Add all staff positions. Use the category dropdown to organise by department.</div>
+
+  <div class="card">
+    <div class="card-title">Staff Roster <span class="badge" id="mp-count">0 rows</span></div>
+    <div style="overflow-x:auto">
+    <table class="dyn-table" id="mp-table">
+      <thead>
+        <tr>
+          <th style="width:30px">#</th>
+          <th style="min-width:140px">Category</th>
+          <th style="min-width:180px">Position / Designation</th>
+          <th style="min-width:120px">Name (if known)</th>
+          <th style="width:55px">Qty</th>
+          <th style="min-width:90px">Mob. Month</th>
+          <th style="min-width:200px">Role Description</th>
+          <th style="width:36px"></th>
+        </tr>
+      </thead>
+      <tbody id="mp-body"></tbody>
+    </table>
+    </div>
+    <div class="tbl-foot">
+      <button class="btn btn-outline btn-sm btn-icon add" onclick="addMpRow()">＋ Add Row</button>
+      <button class="btn btn-outline btn-sm" onclick="loadMpDefaults()">📋 Load Defaults</button>
+    </div>
+  </div>
+
+  <div class="section-nav">
+    <button class="btn btn-outline" onclick="goTo('project')">← Back</button>
+    <button class="btn btn-primary" onclick="goTo('equipment')">Next: Equipment Plan →</button>
+  </div>
+</div>
+
+<!-- ══ PAGE: EQUIPMENT ══ -->
+<div class="page" id="page-equipment">
+  <div class="page-title">🚜 Equipment Plan</div>
+  <div class="page-sub">List all equipment, plant, and vehicles required for the project.</div>
+
+  <div class="card">
+    <div class="card-title">Equipment Register <span class="badge" id="eq-count">0 rows</span></div>
+    <div style="overflow-x:auto">
+    <table class="dyn-table" id="eq-table">
+      <thead>
+        <tr>
+          <th style="width:30px">#</th>
+          <th style="min-width:140px">Category</th>
+          <th style="min-width:180px">Equipment / Plant</th>
+          <th style="width:50px">Qty</th>
+          <th style="width:70px">Unit</th>
+          <th style="width:90px">Operator Req.</th>
+          <th style="min-width:200px">Purpose / Remarks</th>
+          <th style="width:36px"></th>
+        </tr>
+      </thead>
+      <tbody id="eq-body"></tbody>
+    </table>
+    </div>
+    <div class="tbl-foot">
+      <button class="btn btn-outline btn-sm btn-icon add" onclick="addEqRow()">＋ Add Row</button>
+      <button class="btn btn-outline btn-sm" onclick="loadEqDefaults()">📋 Load Defaults</button>
+    </div>
+  </div>
+
+  <div class="section-nav">
+    <button class="btn btn-outline" onclick="goTo('manpower')">← Back</button>
+    <button class="btn btn-primary" onclick="goTo('schedule')">Next: Work Schedule →</button>
+  </div>
+</div>
+
+<!-- ══ PAGE: SCHEDULE ══ -->
+<div class="page" id="page-schedule">
+  <div class="page-title">📅 Work Schedule</div>
+  <div class="page-sub">Define project activities, phases, responsible teams and durations.</div>
+
+  <div class="card">
+    <div class="card-title">Activity Schedule <span class="badge" id="sc-count">0 rows</span></div>
+    <div style="overflow-x:auto">
+    <table class="dyn-table" id="sc-table">
+      <thead>
+        <tr>
+          <th style="width:30px">#</th>
+          <th style="min-width:60px">Phase</th>
+          <th style="min-width:200px">Activity / Work Item</th>
+          <th style="min-width:160px">Responsible Team</th>
+          <th style="width:80px">Start Month</th>
+          <th style="width:80px">End Month</th>
+          <th style="width:80px">Duration (Mo)</th>
+          <th style="min-width:160px">Remarks</th>
+          <th style="width:36px"></th>
+        </tr>
+      </thead>
+      <tbody id="sc-body"></tbody>
+    </table>
+    </div>
+    <div class="tbl-foot">
+      <button class="btn btn-outline btn-sm btn-icon add" onclick="addScRow()">＋ Add Row</button>
+      <button class="btn btn-outline btn-sm" onclick="loadScDefaults()">📋 Load Defaults</button>
+    </div>
+  </div>
+
+  <div class="section-nav">
+    <button class="btn btn-outline" onclick="goTo('equipment')">← Back</button>
+    <button class="btn btn-primary" onclick="goTo('extra')">Next: Additional Info →</button>
+  </div>
+</div>
+
+<!-- ══ PAGE: EXTRA ══ -->
+<div class="page" id="page-extra">
+  <div class="page-title">📎 Additional Information</div>
+  <div class="page-sub">Optional extra sections for the report.</div>
+
+  <div class="card">
+    <div class="card-title">🏢 Organogram / Key Personnel</div>
+    <div class="form-group">
+      <label>Paste or describe the organizational hierarchy (one line per person/role)</label>
+      <textarea id="extra-org" rows="8" placeholder="e.g.
+Project Manager – [Name]
+  Deputy PM – [Name]
+    Project Engineer – [Name]
+    Site Engineer – [Name]
+  HDD Manager – [Name]
+    HDD Operator – [Name]
+  Safety Engineer – [Name]
+  Admin Manager – [Name]"></textarea>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">⚠️ Key Risks</div>
+    <div class="form-group">
+      <label>List key project risks (one per line)</label>
+      <textarea id="extra-risks" rows="5" placeholder="e.g.
+Underground utility conflicts during HDD
+Monsoon season delays (June–September)
+Traffic disruption in urban areas
+Material delivery lead times
+Subcontractor performance risk"></textarea>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">✅ Quality & Safety Notes</div>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>Quality Standards / Codes</label>
+        <textarea id="extra-quality" rows="3" placeholder="e.g. ISO 9001, ADB EHS Guidelines, BS EN 805..."></textarea>
+      </div>
+      <div class="form-group">
+        <label>Safety Requirements</label>
+        <textarea id="extra-safety" rows="3" placeholder="e.g. Daily toolbox talks, PPE mandatory, JSA required..."></textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">📌 Any Other Notes</div>
+    <div class="form-group">
+      <textarea id="extra-notes" rows="4" placeholder="Any other important information to include in the report..."></textarea>
+    </div>
+  </div>
+
+  <div class="section-nav">
+    <button class="btn btn-outline" onclick="goTo('schedule')">← Back</button>
+    <button class="btn btn-gold btn-xl" onclick="goTo('output')">⚡ Generate Outputs →</button>
+  </div>
+</div>
+
+<!-- ══ PAGE: OUTPUT ══ -->
+<div class="page" id="page-output">
+  <div class="page-title">⚡ Generate & Export</div>
+  <div class="page-sub">Review your data summary then generate your outputs.</div>
+
+  <!-- Summary -->
+  <div class="card" id="summary-card">
+    <div class="card-title">📊 Data Summary</div>
+    <div id="summary-content"></div>
+  </div>
+
+  <!-- Generate Box -->
+  <div class="generate-box">
+    <h2>Generate Your Planning Package</h2>
+    <p>Choose one or more output formats. Files will download automatically.</p>
+    <div class="gen-btns">
+      <button class="btn-gen btn-pdf" onclick="generatePDF()">📄 Download PDF</button>
+      <button class="btn-gen btn-xlsx" onclick="generateExcel()">📊 Download Excel</button>
+      <button class="btn-gen btn-word" onclick="generateWord()">📝 Download Word (.html)</button>
+      <button class="btn-gen btn-all" onclick="generateAll()">⬇ Download All</button>
+    </div>
+  </div>
+
+  <!-- Status -->
+  <div class="status-bar" id="status-bar">
+    <div class="spinner"></div>
+    <span class="status-text" id="status-text">Generating...</span>
+  </div>
+
+  <!-- Preview -->
+  <div class="preview-section">
+    <div class="preview-tabs">
+      <div class="preview-tab active" onclick="switchPreview('manpower',this)">👷 Manpower</div>
+      <div class="preview-tab" onclick="switchPreview('equipment',this)">🚜 Equipment</div>
+      <div class="preview-tab" onclick="switchPreview('schedule',this)">📅 Schedule</div>
+    </div>
+    <div class="preview-content active" id="prev-manpower"></div>
+    <div class="preview-content" id="prev-equipment"></div>
+    <div class="preview-content" id="prev-schedule"></div>
+  </div>
+
+  <div class="section-nav">
+    <button class="btn btn-outline" onclick="goTo('extra')">← Back to Inputs</button>
+  </div>
+</div>
+
+</div><!-- /main -->
+</div><!-- /shell -->
+
+<div class="success-toast" id="toast">✅ <span id="toast-msg">File downloaded!</span></div>
+
+<script>
+// ════════════════════════════════════════════════════════════
+// NAVIGATION
+// ════════════════════════════════════════════════════════════
+const pages = ['project','manpower','equipment','schedule','extra','output'];
+function goTo(p){
+  pages.forEach(id=>{
+    document.getElementById('page-'+id).classList.toggle('active', id===p);
+    const nav = document.getElementById('nav-'+id);
+    if(nav){ nav.classList.toggle('active', id===p); }
+  });
+  if(p==='output') buildSummary(), buildPreviews();
+  window.scrollTo(0,0);
+}
+function toast(msg){ const t=document.getElementById('toast'); document.getElementById('toast-msg').innerText=msg; t.style.display='flex'; setTimeout(()=>t.style.display='none',3000);}
+function showStatus(msg){ const sb=document.getElementById('status-bar'); sb.classList.add('show'); document.getElementById('status-text').innerText=msg; }
+function hideStatus(){ document.getElementById('status-bar').classList.remove('show'); }
+
+// ════════════════════════════════════════════════════════════
+// SCOPE TAGS
+// ════════════════════════════════════════════════════════════
+function toggleTag(el){ el.classList.toggle('selected'); }
+function getScope(){
+  const selected = [...document.querySelectorAll('#scope-tags .tag.selected')].map(t=>t.dataset.val);
+  const custom = document.getElementById('scope-custom').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  return [...selected,...custom];
+}
+
+// ════════════════════════════════════════════════════════════
+// DYNAMIC TABLE HELPERS
+// ════════════════════════════════════════════════════════════
+const MP_CATS=['Project Management','Engineering','Field Operation','HDD Operation','Survey','Logistics & Maintenance','Safety','Administration & Accounts','Labor & Skilled Workers'];
+const EQ_CATS=['Excavation & Earthworks','HDD Equipment','Road & Pavement','Lifting & Rigging','Transport','Survey & Inspection','Testing & Commissioning','Welding & Jointing','Power & Utilities','Other'];
+
+function sel(opts,val=''){
+  return `<select style="width:100%">${opts.map(o=>`<option value="${o}"${o===val?' selected':''}>${o}</option>`).join('')}</select>`;
+}
+function inp(placeholder='',val='',type='text',w='100%'){
+  return `<input type="${type}" placeholder="${placeholder}" value="${val}" style="width:${w}">`;
+}
+
+// ── MANPOWER ──
+function addMpRow(d={}){
+  const tb=document.getElementById('mp-body');
+  const n=tb.rows.length+1;
+  const tr=tb.insertRow();
+  tr.innerHTML=`
+    <td class="row-num">${n}</td>
+    <td>${sel(MP_CATS, d.cat||'')}</td>
+    <td>${inp('Position / Designation',d.pos||'')}</td>
+    <td>${inp('Name (optional)',d.name||'')}</td>
+    <td>${inp('',d.qty||'1','number','100%')}</td>
+    <td>${inp('e.g. Month 1',d.mob||'Month 1')}</td>
+    <td>${inp('Role description...',d.role||'')}</td>
+    <td><button class="btn-icon" onclick="this.closest('tr').remove();renum('mp-body');updateCount('mp')">🗑</button></td>`;
+  updateCount('mp');
+}
+function loadMpDefaults(){
+  const defs=[
+    {cat:'Project Management',pos:'Project Manager',qty:'1',mob:'Month 1',role:'Overall project leadership; client interface; decision authority'},
+    {cat:'Project Management',pos:'Deputy Project Manager',qty:'1',mob:'Month 1',role:'Oversees field operations; deputises for PM'},
+    {cat:'Project Management',pos:'Assistant Project Manager',qty:'2',mob:'Month 1',role:'Coordinates sub-teams; progress reporting'},
+    {cat:'Engineering',pos:'Project Engineer',qty:'3',mob:'Month 1',role:'Technical execution; method statements; design coordination'},
+    {cat:'Engineering',pos:'Site Engineer',qty:'6',mob:'Month 1',role:'Day-to-day site supervision of pipe laying and civil works'},
+    {cat:'Engineering',pos:'Assistant Engineer',qty:'4',mob:'Month 1',role:'Quality control; field measurements; reporting'},
+    {cat:'Engineering',pos:'AutoCAD Operator',qty:'1',mob:'Month 1',role:'Prepares as-built drawings and site layout plans'},
+    {cat:'Engineering',pos:'GIS Operator',qty:'1',mob:'Month 1',role:'Pipeline GIS mapping; utility asset records'},
+    {cat:'Engineering',pos:'QS & Billing Engineer',qty:'1',mob:'Month 1',role:'Quantity surveying; BOQ; payment certificates'},
+    {cat:'Field Operation',pos:'Site Manager',qty:'1',mob:'Month 1',role:'Manages site operations under PM direction'},
+    {cat:'Field Operation',pos:'Supervisor',qty:'8',mob:'Month 1',role:'Direct supervision of work gangs; daily progress tracking'},
+    {cat:'Field Operation',pos:'Traffic Control Officer',qty:'1',mob:'Month 1',role:'Traffic management; labour coordination'},
+    {cat:'HDD Operation',pos:'HDD Operator',qty:'4',mob:'Month 1',role:'HDD machine operation; pilot bore and reaming works'},
+    {cat:'HDD Operation',pos:'HDD Tracker',qty:'2',mob:'Month 1',role:'Tracks drill head; monitors bore-path accuracy'},
+    {cat:'Survey',pos:'Surveyor',qty:'2',mob:'Month 1',role:'Setting-out; levels; as-built survey'},
+    {cat:'Logistics & Maintenance',pos:'Senior Mechanic',qty:'2',mob:'Month 1',role:'Heavy equipment maintenance and repairs'},
+    {cat:'Logistics & Maintenance',pos:'Assistant Mechanic',qty:'2',mob:'Month 1',role:'Routine equipment servicing and support'},
+    {cat:'Safety',pos:'Construction Safety Engineer',qty:'1',mob:'Month 1',role:'HSE compliance; risk assessment; incident reporting'},
+    {cat:'Safety',pos:'Safety Supervisor',qty:'1',mob:'Month 1',role:'Daily toolbox talks; PPE enforcement; site inspections'},
+    {cat:'Administration & Accounts',pos:'Office Administrator',qty:'1',mob:'Month 1',role:'Document control; office management; correspondence'},
+    {cat:'Administration & Accounts',pos:'Account & Store Manager',qty:'1',mob:'Month 1',role:'Financial records; petty cash; procurement'},
+    {cat:'Administration & Accounts',pos:'Store Assistant',qty:'1',mob:'Month 1',role:'Material receiving; issuance; stock records'},
+    {cat:'Labor & Skilled Workers',pos:'Plumber with Assistant',qty:'4',mob:'Month 2',role:'Pipe jointing; fittings; valve installation'},
+    {cat:'Labor & Skilled Workers',pos:'Welder with Assistant',qty:'6',mob:'Month 2',role:'Butt welding; electrofusion; joint inspection'},
+    {cat:'Labor & Skilled Workers',pos:'Mason with Assistant',qty:'4',mob:'Month 2',role:'Chambers; thrust blocks; structural construction'},
+    {cat:'Labor & Skilled Workers',pos:'Crane Operator',qty:'4',mob:'Month 1',role:'Pipe string lifting; crane safe-load supervision'},
+    {cat:'Labor & Skilled Workers',pos:'General Workers (MR)',qty:'8',mob:'Month 1',role:'General earthworks; backfilling; site cleaning'},
+    {cat:'Labor & Skilled Workers',pos:'Security',qty:'4',mob:'Month 1',role:'Asset security; access control'},
+  ];
+  document.getElementById('mp-body').innerHTML='';
+  defs.forEach(d=>addMpRow(d));
+}
+
+// ── EQUIPMENT ──
+function addEqRow(d={}){
+  const tb=document.getElementById('eq-body');
+  const n=tb.rows.length+1;
+  const tr=tb.insertRow();
+  tr.innerHTML=`
+    <td class="row-num">${n}</td>
+    <td>${sel(EQ_CATS,d.cat||'')}</td>
+    <td>${inp('Equipment name',d.eq||'')}</td>
+    <td>${inp('',d.qty||'1','number','100%')}</td>
+    <td>${inp('No/Set',d.unit||'No')}</td>
+    <td><select style="width:100%"><option value="Yes"${d.op==='Yes'?' selected':''}>Yes</option><option value="No"${d.op==='No'?' selected':''}>No</option></select></td>
+    <td>${inp('Purpose / remarks',d.purp||'')}</td>
+    <td><button class="btn-icon" onclick="this.closest('tr').remove();renum('eq-body');updateCount('eq')">🗑</button></td>`;
+  updateCount('eq');
+}
+function loadEqDefaults(){
+  const defs=[
+    {cat:'Excavation & Earthworks',eq:'Excavator 0.7T',qty:'2',unit:'No',op:'Yes',purp:'Trench excavation in confined areas'},
+    {cat:'Excavation & Earthworks',eq:'Excavator 0.9T',qty:'2',unit:'No',op:'Yes',purp:'Main trench excavation and rock breaking'},
+    {cat:'Excavation & Earthworks',eq:'Backhoe Loader',qty:'4',unit:'No',op:'Yes',purp:'Trench digging; backfilling; site cleanup'},
+    {cat:'Excavation & Earthworks',eq:'Skid Loader',qty:'4',unit:'No',op:'Yes',purp:'Confined space excavation; material handling'},
+    {cat:'HDD Equipment',eq:'HDD Machine (Main Rig)',qty:'3',unit:'Set',op:'Yes',purp:'Horizontal directional drilling for crossings'},
+    {cat:'HDD Equipment',eq:'HDD Tracker/Locator',qty:'3',unit:'Set',op:'Yes',purp:'Real-time bore-path tracking during HDD'},
+    {cat:'HDD Equipment',eq:'Mud Recycler/Mixer',qty:'2',unit:'No',op:'Yes',purp:'Drilling fluid mixing and recycling'},
+    {cat:'Road & Pavement',eq:'Asphalt Cutter',qty:'4',unit:'No',op:'Yes',purp:'Road cutting before trench excavation'},
+    {cat:'Road & Pavement',eq:'Plate Compactor',qty:'4',unit:'No',op:'Yes',purp:'Backfill compaction; sub-base preparation'},
+    {cat:'Lifting & Rigging',eq:'Mobile Crane',qty:'1',unit:'No',op:'Yes',purp:'Pipe string lifting; heavy equipment placement'},
+    {cat:'Transport',eq:'Dump Truck (8T)',qty:'8',unit:'No',op:'Yes',purp:'Spoil removal; material delivery'},
+    {cat:'Transport',eq:'1-Ton Pickup',qty:'4',unit:'No',op:'Yes',purp:'Staff transport; light material delivery'},
+    {cat:'Transport',eq:'5-Ton Pickup / Flatbed',qty:'8',unit:'No',op:'Yes',purp:'Equipment and pipe fittings logistics'},
+    {cat:'Transport',eq:'Lowbed Trailer',qty:'2',unit:'No',op:'Yes',purp:'Heavy plant mobilisation/demobilisation'},
+    {cat:'Transport',eq:'Water Bowser',qty:'2',unit:'No',op:'Yes',purp:'Dust suppression; pipe pressure testing water'},
+    {cat:'Transport',eq:'Staff Car',qty:'2',unit:'No',op:'Yes',purp:'Management site visits; client liaison'},
+    {cat:'Survey & Inspection',eq:'Total Station',qty:'2',unit:'No',op:'No',purp:'Setting-out; level surveys; as-built'},
+    {cat:'Survey & Inspection',eq:'GPS / GNSS Unit',qty:'2',unit:'No',op:'No',purp:'GIS data capture; pipeline route survey'},
+    {cat:'Testing & Commissioning',eq:'Hydrostatic Test Pump',qty:'2',unit:'No',op:'No',purp:'Pressure testing of installed pipeline'},
+    {cat:'Welding & Jointing',eq:'Butt Fusion Machine',qty:'4',unit:'No',op:'Yes',purp:'PE pipe butt welding'},
+    {cat:'Welding & Jointing',eq:'Electrofusion Controller',qty:'2',unit:'No',op:'Yes',purp:'EF coupler jointing'},
+    {cat:'Power & Utilities',eq:'Generator (Diesel) 25kVA',qty:'3',unit:'No',op:'No',purp:'Site power supply'},
+    {cat:'Other',eq:'LSB Machine',qty:'2',unit:'No',op:'Yes',purp:'Lateral service branch connections'},
+  ];
+  document.getElementById('eq-body').innerHTML='';
+  defs.forEach(d=>addEqRow(d));
+}
+
+// ── SCHEDULE ──
+function addScRow(d={}){
+  const tb=document.getElementById('sc-body');
+  const n=tb.rows.length+1;
+  const tr=tb.insertRow();
+  const dur = d.start&&d.end ? Math.max(1,parseInt(d.end)-parseInt(d.start)+1) : '';
+  tr.innerHTML=`
+    <td class="row-num">${n}</td>
+    <td>${inp('A',d.phase||'',  'text','60px')}</td>
+    <td>${inp('Activity name',d.act||'')}</td>
+    <td>${inp('Team responsible',d.team||'')}</td>
+    <td>${inp('1',d.start||'','number','70px')}</td>
+    <td>${inp('',d.end||'','number','70px')}</td>
+    <td style="text-align:center;font-weight:600;color:#1a56a0">${dur||'—'}</td>
+    <td>${inp('Remarks',d.rem||'')}</td>
+    <td><button class="btn-icon" onclick="this.closest('tr').remove();renum('sc-body');updateCount('sc')">🗑</button></td>`;
+  // auto-calc duration on change
+  const inputs = tr.querySelectorAll('input');
+  inputs[3].addEventListener('input',()=>calcDur(tr));
+  inputs[4].addEventListener('input',()=>calcDur(tr));
+  updateCount('sc');
+}
+function calcDur(tr){
+  const ins=tr.querySelectorAll('input');
+  const s=parseInt(ins[3].value), e=parseInt(ins[4].value);
+  tr.cells[6].innerText = (!isNaN(s)&&!isNaN(e)&&e>=s) ? (e-s+1) : '—';
+}
+function loadScDefaults(){
+  const defs=[
+    {phase:'A',act:'Site Establishment & Mobilisation',team:'Project Management',start:'1',end:'2',rem:'Includes temporary facilities setup'},
+    {phase:'A',act:'Equipment & Plant Mobilisation',team:'Logistics & Maintenance',start:'1',end:'2',rem:''},
+    {phase:'B',act:'Topographic & Route Survey',team:'Survey Team',start:'1',end:'3',rem:''},
+    {phase:'B',act:'Design Verification & Shop Drawings',team:'Engineering',start:'2',end:'4',rem:''},
+    {phase:'B',act:'Utility Detection & Coordination',team:'Utility Coordinator',start:'2',end:'5',rem:''},
+    {phase:'C',act:'HDD Pilot Bore',team:'HDD Division',start:'3',end:'10',rem:'Critical path activity'},
+    {phase:'C',act:'HDD Reaming & Pull-back',team:'HDD Division',start:'4',end:'12',rem:''},
+    {phase:'D',act:'Road Cutting (Asphalt)',team:'Field Operations',start:'3',end:'15',rem:'Prior to trench excavation'},
+    {phase:'D',act:'Trench Excavation',team:'Field Operations',start:'3',end:'16',rem:''},
+    {phase:'D',act:'Trench Formation & Bedding',team:'Field Operations',start:'4',end:'16',rem:''},
+    {phase:'E',act:'Pipe String Prefabrication',team:'Field Ops / Welding',start:'3',end:'15',rem:''},
+    {phase:'E',act:'Pipe Laying in Trench',team:'Field Operations',start:'4',end:'16',rem:''},
+    {phase:'E',act:'Jointing & Welding',team:'Welding Team',start:'4',end:'16',rem:''},
+    {phase:'E',act:'Civil Works – Chambers & Blocks',team:'Civil / Masons',start:'5',end:'17',rem:''},
+    {phase:'F',act:'Backfill & Compaction',team:'Field Operations',start:'5',end:'17',rem:''},
+    {phase:'F',act:'Road Reinstatement',team:'Field Operations',start:'6',end:'18',rem:''},
+    {phase:'G',act:'Hydrostatic Pressure Testing',team:'Engineering',start:'14',end:'20',rem:''},
+    {phase:'G',act:'Leakage & Disinfection Tests',team:'Engineering',start:'15',end:'20',rem:''},
+    {phase:'H',act:'System Commissioning',team:'Engineering / PM',start:'18',end:'21',rem:''},
+    {phase:'H',act:'Handover & Documentation',team:'PM / Admin',start:'20',end:'22',rem:''},
+    {phase:'I',act:'Demobilisation',team:'Logistics & Maintenance',start:'21',end:'22',rem:''},
+    {phase:'J',act:'Operation & Maintenance (Year 1)',team:'O&M Team',start:'13',end:'24',rem:'Post-construction O&M phase'},
+    {phase:'J',act:'O&M Records & Reporting',team:'Admin / Engineering',start:'13',end:'24',rem:''},
+  ];
+  document.getElementById('sc-body').innerHTML='';
+  defs.forEach(d=>addScRow(d));
+}
+
+function renum(bodyId){
+  const rows=document.getElementById(bodyId).rows;
+  for(let i=0;i<rows.length;i++) rows[i].cells[0].innerText=i+1;
+}
+function updateCount(type){
+  const id={mp:'mp-body',eq:'eq-body',sc:'sc-body'}[type];
+  const cnt={mp:'mp-count',eq:'eq-count',sc:'sc-count'}[type];
+  const n=document.getElementById(id).rows.length;
+  document.getElementById(cnt).innerText=n+' row'+(n!==1?'s':'');
+}
+
+// ════════════════════════════════════════════════════════════
+// DATA EXTRACTION
+// ════════════════════════════════════════════════════════════
+function getProjectData(){
+  return {
+    name: document.getElementById('proj-name').value||'[Project Name]',
+    pkg: document.getElementById('proj-pkg').value,
+    client: document.getElementById('proj-client').value||'[Client]',
+    funder: document.getElementById('proj-funder').value,
+    location: document.getElementById('proj-location').value,
+    type: document.getElementById('proj-type').value,
+    duration: document.getElementById('proj-duration').value,
+    size: document.getElementById('proj-size').value,
+    start: document.getElementById('proj-start').value,
+    end: document.getElementById('proj-end').value,
+    value: document.getElementById('proj-value').value,
+    pm: document.getElementById('proj-pm').value,
+    overview: document.getElementById('proj-overview').value,
+    scope: getScope(),
+  };
+}
+function getMpData(){
+  const rows=[];
+  document.getElementById('mp-body').querySelectorAll('tr').forEach(tr=>{
+    const cells=tr.cells;
+    rows.push({
+      cat: cells[1].querySelector('select').value,
+      pos: cells[2].querySelector('input').value,
+      name: cells[3].querySelector('input').value,
+      qty: cells[4].querySelector('input').value||'1',
+      mob: cells[5].querySelector('input').value,
+      role: cells[6].querySelector('input').value,
+    });
+  });
+  return rows;
+}
+function getEqData(){
+  const rows=[];
+  document.getElementById('eq-body').querySelectorAll('tr').forEach(tr=>{
+    const cells=tr.cells;
+    rows.push({
+      cat: cells[1].querySelector('select').value,
+      eq: cells[2].querySelector('input').value,
+      qty: cells[3].querySelector('input').value||'1',
+      unit: cells[4].querySelector('input').value,
+      op: cells[5].querySelector('select').value,
+      purp: cells[6].querySelector('input').value,
+    });
+  });
+  return rows;
+}
+function getScData(){
+  const rows=[];
+  document.getElementById('sc-body').querySelectorAll('tr').forEach(tr=>{
+    const cells=tr.cells;
+    rows.push({
+      phase: cells[1].querySelector('input').value,
+      act: cells[2].querySelector('input').value,
+      team: cells[3].querySelector('input').value,
+      start: cells[4].querySelector('input').value,
+      end: cells[5].querySelector('input').value,
+      dur: cells[6].innerText,
+      rem: cells[7].querySelector('input').value,
+    });
+  });
+  return rows;
+}
+function getExtraData(){
+  return {
+    org: document.getElementById('extra-org').value,
+    risks: document.getElementById('extra-risks').value,
+    quality: document.getElementById('extra-quality').value,
+    safety: document.getElementById('extra-safety').value,
+    notes: document.getElementById('extra-notes').value,
+  };
+}
+
+// ════════════════════════════════════════════════════════════
+// SUMMARY & PREVIEWS
+// ════════════════════════════════════════════════════════════
+function buildSummary(){
+  const p=getProjectData(), mp=getMpData(), eq=getEqData(), sc=getScData();
+  const totalMp=mp.reduce((s,r)=>s+parseInt(r.qty||0),0);
+  const totalEq=eq.reduce((s,r)=>s+parseInt(r.qty||0),0);
+  const items=[
+    ['Project Name', p.name],['Package No', p.pkg||'—'],['Client', p.client],
+    ['Location', p.location||'—'],['Duration', p.duration||'—'],['Project Type', p.type||'—'],
+    ['Start Date', p.start||'—'],['Contract Value', p.value||'—'],
+    ['Project Manager', p.pm||'—'],['Scope Items', p.scope.length+' items selected'],
+    ['Manpower Positions', mp.length+' roles'],['Total Headcount', totalMp+' persons'],
+    ['Equipment Types', eq.length+' types'],['Total Equipment', totalEq+' units'],
+    ['Schedule Activities', sc.length+' activities'],
+  ];
+  document.getElementById('summary-content').innerHTML=
+    items.map(([k,v])=>`<div class="summary-item"><span>${k}</span><span class="summary-val">${v}</span></div>`).join('');
+}
+function buildPreviews(){
+  const mp=getMpData(), eq=getEqData(), sc=getScData();
+  // Manpower
+  let mpH='<table class="preview-table"><thead><tr><th>#</th><th>Category</th><th>Position</th><th>Qty</th><th>Role</th></tr></thead><tbody>';
+  mp.forEach((r,i)=>mpH+=`<tr><td>${i+1}</td><td>${r.cat}</td><td>${r.pos}</td><td style="text-align:center">${r.qty}</td><td>${r.role}</td></tr>`);
+  mpH+='</tbody></table>';
+  document.getElementById('prev-manpower').innerHTML=mpH||'<p style="color:#999;padding:16px">No manpower data entered yet.</p>';
+  // Equipment
+  let eqH='<table class="preview-table"><thead><tr><th>#</th><th>Category</th><th>Equipment</th><th>Qty</th><th>Operator</th><th>Purpose</th></tr></thead><tbody>';
+  eq.forEach((r,i)=>eqH+=`<tr><td>${i+1}</td><td>${r.cat}</td><td>${r.eq}</td><td style="text-align:center">${r.qty}</td><td style="text-align:center">${r.op}</td><td>${r.purp}</td></tr>`);
+  eqH+='</tbody></table>';
+  document.getElementById('prev-equipment').innerHTML=eqH||'<p style="color:#999;padding:16px">No equipment data entered yet.</p>';
+  // Schedule
+  let scH='<table class="preview-table"><thead><tr><th>#</th><th>Phase</th><th>Activity</th><th>Team</th><th>Start</th><th>End</th><th>Duration</th></tr></thead><tbody>';
+  sc.forEach((r,i)=>scH+=`<tr><td>${i+1}</td><td style="text-align:center">${r.phase}</td><td>${r.act}</td><td>${r.team}</td><td style="text-align:center">M${r.start}</td><td style="text-align:center">M${r.end}</td><td style="text-align:center">${r.dur} mo</td></tr>`);
+  scH+='</tbody></table>';
+  document.getElementById('prev-schedule').innerHTML=scH||'<p style="color:#999;padding:16px">No schedule data entered yet.</p>';
+}
+function switchPreview(tab, el){
+  document.querySelectorAll('.preview-tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.preview-content').forEach(c=>c.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('prev-'+tab).classList.add('active');
+}
+
+// ════════════════════════════════════════════════════════════
+// GENERATE EXCEL
+// ════════════════════════════════════════════════════════════
+function generateExcel(){
+  showStatus('Building Excel workbook...');
+  setTimeout(()=>{
+    try{
+      const p=getProjectData(), mp=getMpData(), eq=getEqData(), sc=getScData(), ex=getExtraData();
+      const wb=XLSX.utils.book_new();
+
+      // Sheet 1: Project Info
+      const projData=[
+        ['CONSTRUCTION PROJECT RESOURCE PLANNING PACKAGE','','',''],
+        ['Package No: '+p.pkg,'','',''],
+        [''],
+        ['FIELD','VALUE','',''],
+        ['Project Name',p.name,'',''],
+        ['Package Number',p.pkg,'',''],
+        ['Client / Owner',p.client,'',''],
+        ['Funding Agency',p.funder,'',''],
+        ['Location',p.location,'',''],
+        ['Project Type',p.type,'',''],
+        ['Contract Duration',p.duration,'',''],
+        ['Project Length / Size',p.size,'',''],
+        ['Start Date',p.start,'',''],
+        ['End Date',p.end,'',''],
+        ['Contract Value',p.value,'',''],
+        ['Project Manager',p.pm,'',''],
+        [''],
+        ['SCOPE OF WORK','','',''],
+        ...p.scope.map((s,i)=>[(i+1).toString(),s,'','']),
+        [''],
+        ['PROJECT OVERVIEW','','',''],
+        [p.overview,'','',''],
+      ];
+      const ws1=XLSX.utils.aoa_to_sheet(projData);
+      ws1['!cols']=[{wch:28},{wch:50},{wch:20},{wch:20}];
+      XLSX.utils.book_append_sheet(wb,ws1,'Project_Info');
+
+      // Sheet 2: Manpower
+      const mpData=[
+        ['MANPOWER PLAN – '+p.name,'','','','','',''],
+        ['#','Category','Position / Designation','Name','Qty','Mobilisation Month','Role Description'],
+        ...mp.map((r,i)=>[(i+1).toString(),r.cat,r.pos,r.name,r.qty,r.mob,r.role]),
+        ['','','TOTAL HEADCOUNT','',mp.reduce((s,r)=>s+parseInt(r.qty||0),0),'',''],
+      ];
+      const ws2=XLSX.utils.aoa_to_sheet(mpData);
+      ws2['!cols']=[{wch:5},{wch:28},{wch:32},{wch:22},{wch:6},{wch:18},{wch:50}];
+      XLSX.utils.book_append_sheet(wb,ws2,'Manpower_Plan');
+
+      // Sheet 3: Equipment
+      const eqData=[
+        ['EQUIPMENT PLAN – '+p.name,'','','','','',''],
+        ['#','Category','Equipment / Plant','Qty','Unit','Operator Required','Purpose / Remarks'],
+        ...eq.map((r,i)=>[(i+1).toString(),r.cat,r.eq,r.qty,r.unit,r.op,r.purp]),
+        ['','','TOTAL EQUIPMENT',eq.reduce((s,r)=>s+parseInt(r.qty||0),0),'','',''],
+      ];
+      const ws3=XLSX.utils.aoa_to_sheet(eqData);
+      ws3['!cols']=[{wch:5},{wch:26},{wch:32},{wch:6},{wch:8},{wch:18},{wch:50}];
+      XLSX.utils.book_append_sheet(wb,ws3,'Equipment_Plan');
+
+      // Sheet 4: Schedule
+      const scData=[
+        ['WORK SCHEDULE – '+p.name,'','','','','','',''],
+        ['#','Phase','Activity / Work Item','Responsible Team','Start Month','End Month','Duration (Mo)','Remarks'],
+        ...sc.map((r,i)=>[(i+1).toString(),r.phase,r.act,r.team,'Month '+r.start,'Month '+r.end,r.dur,r.rem]),
+      ];
+      const ws4=XLSX.utils.aoa_to_sheet(scData);
+      ws4['!cols']=[{wch:5},{wch:8},{wch:40},{wch:28},{wch:12},{wch:12},{wch:15},{wch:30}];
+      XLSX.utils.book_append_sheet(wb,ws4,'Work_Schedule');
+
+      // Sheet 5: Extra
+      if(ex.org||ex.risks){
+        const exData=[
+          ['ADDITIONAL INFORMATION',''],
+          [''],
+          ['ORGANOGRAM / KEY PERSONNEL',''],
+          [ex.org,''],
+          [''],
+          ['KEY RISKS',''],
+          [ex.risks,''],
+          [''],
+          ['QUALITY & SAFETY',''],
+          ['Quality Standards',ex.quality],
+          ['Safety Requirements',ex.safety],
+          ['Other Notes',ex.notes],
+        ];
+        const ws5=XLSX.utils.aoa_to_sheet(exData);
+        ws5['!cols']=[{wch:30},{wch:60}];
+        XLSX.utils.book_append_sheet(wb,ws5,'Additional_Info');
+      }
+
+      XLSX.writeFile(wb,p.name.replace(/[^a-z0-9]/gi,'_')+'_Resource_Plan.xlsx');
+      hideStatus(); toast('Excel workbook downloaded!');
+    }catch(e){ hideStatus(); alert('Excel error: '+e.message); }
+  },100);
+}
+
+// ════════════════════════════════════════════════════════════
+// GENERATE PDF
+// ════════════════════════════════════════════════════════════
+function generatePDF(){
+  showStatus('Generating PDF report...');
+  setTimeout(()=>{
+    try{
+      const {jsPDF}=window.jspdf;
+      const p=getProjectData(), mp=getMpData(), eq=getEqData(), sc=getScData(), ex=getExtraData();
+      const doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+      const W=210, H=297;
+      const ML=14, MR=196, TW=182;
+
+      // Colours
+      const DARK=[30,56,100], MID=[46,117,182], GOLD=[201,146,10], GREEN=[26,122,69];
+
+      function setFont(bold=false,size=10,color=[0,0,0]){
+        doc.setFont('helvetica',bold?'bold':'normal');
+        doc.setFontSize(size);
+        doc.setTextColor(...color);
+      }
+      function rect(x,y,w,h,color,r=0){
+        doc.setFillColor(...color);
+        if(r) doc.roundedRect(x,y,w,h,r,r,'F');
+        else doc.rect(x,y,w,h,'F');
+      }
+
+      // ── COVER ──
+      rect(0,0,W,H,DARK);
+      rect(0,0,W,8,GOLD);
+      rect(0,H-8,W,8,GOLD);
+      rect(0,0,12,H,MID);
+
+      setFont(true,26,[255,255,255]); doc.text('PROJECT RESOURCE',W/2,95,{align:'center'});
+      setFont(true,26,[255,255,255]); doc.text('PLANNING PACKAGE',W/2,107,{align:'center'});
+      doc.setFillColor(201,146,10); doc.rect(40,115,130,1,'F');
+      setFont(false,13,[160,180,204]); doc.text(p.name,W/2,124,{align:'center',maxWidth:160});
+      setFont(false,11,[160,180,204]); doc.text('Package No: '+p.pkg,W/2,133,{align:'center'});
+
+      const infoY=148;
+      const infos=[
+        ['Client / Owner',p.client],['Package No',p.pkg],['Location',p.location||'—'],
+        ['Duration',p.duration||'—'],['Start Date',p.start||'—'],['Project Manager',p.pm||'—'],
+      ];
+      infos.forEach(([k,v],i)=>{
+        const y=infoY+i*10;
+        setFont(true,9,[201,146,10]); doc.text(k+':',50,y);
+        setFont(false,9,[255,255,255]); doc.text(v,105,y);
+      });
+
+      setFont(false,8,[100,130,160]); doc.text('CONFIDENTIAL  |  Project Management Office  |  '+new Date().toLocaleDateString(),W/2,H-14,{align:'center'});
+
+      // ── PAGE 2: PROJECT OVERVIEW ──
+      doc.addPage();
+      function pageHeader(title){
+        rect(0,0,W,18,DARK);
+        setFont(true,9,[255,255,255]); doc.text(p.pkg+'  |  '+p.name,ML,11);
+        setFont(false,8,[160,180,204]); doc.text('Project Resource Planning Package',MR,11,{align:'right'});
+        rect(0,H-12,W,12,[240,242,245]);
+        rect(0,H-14,W,2,DARK);
+        setFont(false,7,[100,100,120]); doc.text('CONFIDENTIAL  |  For internal project management use only',ML,H-5);
+        doc.setFontSize(7); doc.setTextColor(100,100,120); doc.text('Page '+doc.internal.getCurrentPageInfo().pageNumber,W/2,H-5,{align:'center'});
+        doc.text('Prepared: '+new Date().toLocaleDateString(),MR,H-5,{align:'right'});
+        let y=26;
+        rect(ML,y,TW,9,MID);
+        setFont(true,11,[255,255,255]); doc.text(title,ML+4,y+6.5);
+        return y+16;
+      }
+
+      let y=pageHeader('1.  PROJECT OVERVIEW');
+      setFont(true,10,DARK); doc.text('Project Details',ML,y); y+=6;
+      const details=[
+        ['Project Name',p.name],['Package No',p.pkg||'—'],['Client',p.client],
+        ['Funding Agency',p.funder||'—'],['Location',p.location||'—'],['Project Type',p.type||'—'],
+        ['Duration',p.duration||'—'],['Size/Length',p.size||'—'],['Start Date',p.start||'—'],
+        ['End Date',p.end||'—'],['Contract Value',p.value||'—'],['Project Manager',p.pm||'—'],
+      ];
+      details.forEach(([k,v],i)=>{
+        const bg=i%2===0?[255,255,255]:[248,250,252];
+        rect(ML,y-4,TW,8,bg);
+        setFont(true,8,DARK); doc.text(k,ML+2,y);
+        setFont(false,8,[0,0,0]); doc.text(v||'—',ML+55,y);
+        y+=8;
+      });
+      y+=4;
+      if(p.overview){
+        setFont(true,10,DARK); doc.text('Project Overview',ML,y); y+=6;
+        setFont(false,8,[0,0,0]);
+        const lines=doc.splitTextToSize(p.overview,TW);
+        doc.text(lines,ML,y); y+=lines.length*5+6;
+      }
+      if(p.scope.length){
+        setFont(true,10,DARK); doc.text('Scope of Work',ML,y); y+=6;
+        p.scope.forEach((s,i)=>{
+          const bg=i%2===0?[255,255,255]:[248,250,252];
+          rect(ML,y-4,TW,7,bg);
+          setFont(false,8,[0,0,0]); doc.text((i+1)+'.  '+s,ML+2,y);
+          y+=7;
+        });
+      }
+
+      // ── PAGE 3: MANPOWER ──
+      doc.addPage();
+      y=pageHeader('2.  MANPOWER PLAN');
+      const totalMp=mp.reduce((s,r)=>s+parseInt(r.qty||0),0);
+      setFont(false,8,DARK); doc.text(`Total Positions: ${mp.length}   |   Total Headcount: ${totalMp} persons`,ML,y); y+=6;
+      doc.autoTable({
+        startY:y,
+        head:[['#','Category','Position / Designation','Qty','Role Description']],
+        body:mp.map((r,i)=>[(i+1).toString(),r.cat,r.pos,r.qty,r.role]),
+        styles:{font:'helvetica',fontSize:7.5,cellPadding:2.5,lineColor:[200,210,220],lineWidth:0.2},
+        headStyles:{fillColor:DARK,textColor:[255,255,255],fontStyle:'bold',fontSize:8},
+        columnStyles:{0:{cellWidth:8,halign:'center'},3:{cellWidth:10,halign:'center'},1:{cellWidth:35,fontStyle:'bold'},4:{cellWidth:70}},
+        alternateRowStyles:{fillColor:[248,250,252]},
+        margin:{left:ML,right:14},
+        didDrawPage:(d)=>{ if(d.pageNumber>1) pageHeader('2.  MANPOWER PLAN (cont.)'); }
+      });
+      // Summary
+      const cats={};
+      mp.forEach(r=>{ cats[r.cat]=(cats[r.cat]||0)+parseInt(r.qty||0); });
+      doc.autoTable({
+        startY:doc.lastAutoTable.finalY+8,
+        head:[['Category','Total Headcount']],
+        body:Object.entries(cats).map(([k,v])=>[k,v.toString()]).concat([['GRAND TOTAL',totalMp.toString()]]),
+        styles:{font:'helvetica',fontSize:8,cellPadding:3},
+        headStyles:{fillColor:MID,textColor:[255,255,255],fontStyle:'bold'},
+        columnStyles:{1:{halign:'center',fontStyle:'bold'}},
+        alternateRowStyles:{fillColor:[248,250,252]},
+        margin:{left:ML,right:14},
+      });
+
+      // ── PAGE 4: EQUIPMENT ──
+      doc.addPage();
+      y=pageHeader('3.  EQUIPMENT PLAN');
+      const totalEq=eq.reduce((s,r)=>s+parseInt(r.qty||0),0);
+      setFont(false,8,DARK); doc.text(`Equipment Types: ${eq.length}   |   Total Units: ${totalEq}`,ML,y); y+=6;
+      doc.autoTable({
+        startY:y,
+        head:[['#','Category','Equipment / Plant','Qty','Unit','Operator','Purpose']],
+        body:eq.map((r,i)=>[(i+1).toString(),r.cat,r.eq,r.qty,r.unit,r.op,r.purp]),
+        styles:{font:'helvetica',fontSize:7,cellPadding:2.5,lineColor:[200,210,220],lineWidth:0.2},
+        headStyles:{fillColor:DARK,textColor:[255,255,255],fontStyle:'bold',fontSize:7.5},
+        columnStyles:{0:{cellWidth:7,halign:'center'},3:{cellWidth:9,halign:'center'},4:{cellWidth:10,halign:'center'},5:{cellWidth:16,halign:'center'},1:{fontStyle:'bold',cellWidth:32},6:{cellWidth:60}},
+        alternateRowStyles:{fillColor:[248,250,252]},
+        margin:{left:ML,right:14},
+        didDrawPage:()=>{ pageHeader('3.  EQUIPMENT PLAN (cont.)'); }
+      });
+
+      // ── PAGE 5: SCHEDULE ──
+      doc.addPage();
+      y=pageHeader('4.  WORK SCHEDULE');
+      setFont(false,8,DARK); doc.text(`Activities: ${sc.length}   |   Duration: ${p.duration||'—'}   |   Start: ${p.start||'—'}`,ML,y); y+=6;
+      doc.autoTable({
+        startY:y,
+        head:[['#','Ph','Activity','Responsible Team','Start','End','Dur.','Remarks']],
+        body:sc.map((r,i)=>[(i+1).toString(),r.phase,r.act,r.team,'M'+r.start,'M'+r.end,r.dur,r.rem]),
+        styles:{font:'helvetica',fontSize:7,cellPadding:2.5,lineColor:[200,210,220],lineWidth:0.2},
+        headStyles:{fillColor:DARK,textColor:[255,255,255],fontStyle:'bold',fontSize:7.5},
+        columnStyles:{0:{cellWidth:7,halign:'center'},1:{cellWidth:8,halign:'center'},4:{cellWidth:10,halign:'center'},5:{cellWidth:10,halign:'center'},6:{cellWidth:11,halign:'center'},2:{cellWidth:52,fontStyle:'bold'}},
+        alternateRowStyles:{fillColor:[248,250,252]},
+        margin:{left:ML,right:14},
+        didDrawPage:()=>{ pageHeader('4.  WORK SCHEDULE (cont.)'); }
+      });
+
+      // ── PAGE 6: EXTRA ──
+      if(ex.org||ex.risks||ex.notes){
+        doc.addPage();
+        y=pageHeader('5.  ADDITIONAL INFORMATION');
+        if(ex.org){
+          setFont(true,10,DARK); doc.text('Organogram / Key Personnel',ML,y); y+=6;
+          setFont(false,8,[0,0,0]);
+          const lines=doc.splitTextToSize(ex.org,TW);
+          doc.text(lines,ML,y); y+=lines.length*4.5+8;
+        }
+        if(ex.risks){
+          setFont(true,10,DARK); doc.text('Key Project Risks',ML,y); y+=6;
+          setFont(false,8,[0,0,0]);
+          const lines=doc.splitTextToSize(ex.risks,TW);
+          doc.text(lines,ML,y); y+=lines.length*4.5+8;
+        }
+        if(ex.quality||ex.safety){
+          setFont(true,10,DARK); doc.text('Quality & Safety',ML,y); y+=6;
+          if(ex.quality){ setFont(true,8,DARK); doc.text('Quality:',ML,y); setFont(false,8,[0,0,0]); doc.text(ex.quality,ML+20,y); y+=10; }
+          if(ex.safety){ setFont(true,8,DARK); doc.text('Safety:',ML,y); setFont(false,8,[0,0,0]); doc.text(ex.safety,ML+20,y); y+=10; }
+        }
+        if(ex.notes){
+          setFont(true,10,DARK); doc.text('Other Notes',ML,y); y+=6;
+          setFont(false,8,[0,0,0]);
+          const lines=doc.splitTextToSize(ex.notes,TW);
+          doc.text(lines,ML,y);
+        }
+      }
+
+      doc.save(p.name.replace(/[^a-z0-9]/gi,'_')+'_Resource_Plan.pdf');
+      hideStatus(); toast('PDF report downloaded!');
+    }catch(e){ hideStatus(); alert('PDF error: '+e.message); console.error(e); }
+  },200);
+}
+
+// ════════════════════════════════════════════════════════════
+// GENERATE WORD (HTML format, opens in Word)
+// ════════════════════════════════════════════════════════════
+function generateWord(){
+  showStatus('Generating Word document...');
+  setTimeout(()=>{
+    const p=getProjectData(), mp=getMpData(), eq=getEqData(), sc=getScData(), ex=getExtraData();
+    const totalMp=mp.reduce((s,r)=>s+parseInt(r.qty||0),0);
+    const totalEq=eq.reduce((s,r)=>s+parseInt(r.qty||0),0);
+
+    const css=`
+      body{font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#1a1a2e;margin:2cm}
+      h1{font-size:20pt;color:#1F3864;border-bottom:3px solid #C9A227;padding-bottom:6pt;margin-top:24pt}
+      h2{font-size:14pt;color:#2E75B6;margin-top:18pt;margin-bottom:6pt}
+      h3{font-size:11pt;color:#1F3864;margin-top:12pt}
+      .cover{text-align:center;padding:60pt 0;background:#1F3864;color:white;margin:-2cm -2cm 2cm -2cm;padding:80pt 40pt}
+      .cover h1{color:#C9A227;border:none;font-size:28pt}
+      .cover p{color:#a0b4cc;font-size:12pt}
+      table{width:100%;border-collapse:collapse;margin:8pt 0;font-size:10pt}
+      th{background:#1F3864;color:white;padding:6pt 8pt;text-align:left;font-weight:bold}
+      td{padding:5pt 8pt;border-bottom:1pt solid #e0e4ea}
+      tr:nth-child(even) td{background:#f8fafc}
+      .info-row td:first-child{font-weight:bold;color:#1F3864;width:35%}
+      .total-row td{background:#1F3864 !important;color:#C9A227;font-weight:bold}
+      .scope-item{padding:4pt 8pt;border-left:3pt solid #2E75B6;margin:3pt 0;background:#f0f4ff}
+      @page{margin:2cm}
+    `;
+
+    const mpRows=mp.map((r,i)=>`<tr><td>${i+1}</td><td>${r.cat}</td><td>${r.pos}</td><td>${r.name||'—'}</td><td style="text-align:center">${r.qty}</td><td>${r.mob}</td><td>${r.role}</td></tr>`).join('');
+    const eqRows=eq.map((r,i)=>`<tr><td>${i+1}</td><td>${r.cat}</td><td>${r.eq}</td><td style="text-align:center">${r.qty}</td><td>${r.unit}</td><td style="text-align:center">${r.op}</td><td>${r.purp}</td></tr>`).join('');
+    const scRows=sc.map((r,i)=>`<tr><td>${i+1}</td><td style="text-align:center">${r.phase}</td><td>${r.act}</td><td>${r.team}</td><td style="text-align:center">Month ${r.start}</td><td style="text-align:center">Month ${r.end}</td><td style="text-align:center">${r.dur}</td><td>${r.rem}</td></tr>`).join('');
+
+    const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${p.name}</title><style>${css}</style></head><body>
+<div class="cover">
+  <h1>PROJECT RESOURCE PLANNING PACKAGE</h1>
+  <p style="font-size:16pt;color:white;margin:16pt 0">${p.name}</p>
+  <p>Package No: ${p.pkg}</p>
+  <p>Client: ${p.client} | Location: ${p.location||'—'}</p>
+  <p>Duration: ${p.duration||'—'} | Start: ${p.start||'—'}</p>
+  <p style="margin-top:40pt;font-size:9pt">Prepared by Project Management Office | ${new Date().toLocaleDateString()}</p>
+</div>
+
+<h1>1. Project Overview</h1>
+<h2>Project Details</h2>
+<table><tbody class="info-row">
+  <tr><td>Project Name</td><td>${p.name}</td></tr>
+  <tr><td>Package Number</td><td>${p.pkg||'—'}</td></tr>
+  <tr><td>Client / Owner</td><td>${p.client}</td></tr>
+  <tr><td>Funding Agency</td><td>${p.funder||'—'}</td></tr>
+  <tr><td>Location</td><td>${p.location||'—'}</td></tr>
+  <tr><td>Project Type</td><td>${p.type||'—'}</td></tr>
+  <tr><td>Contract Duration</td><td>${p.duration||'—'}</td></tr>
+  <tr><td>Project Length / Size</td><td>${p.size||'—'}</td></tr>
+  <tr><td>Start Date</td><td>${p.start||'—'}</td></tr>
+  <tr><td>End Date</td><td>${p.end||'—'}</td></tr>
+  <tr><td>Contract Value</td><td>${p.value||'—'}</td></tr>
+  <tr><td>Project Manager</td><td>${p.pm||'—'}</td></tr>
+</tbody></table>
+${p.overview?`<h2>Project Overview</h2><p>${p.overview.replace(/\n/g,'<br>')}</p>`:''}
+${p.scope.length?`<h2>Scope of Work</h2>${p.scope.map((s,i)=>`<div class="scope-item">${i+1}. ${s}</div>`).join('')}`:''}
+
+<h1>2. Manpower Plan</h1>
+<p><strong>Total Positions:</strong> ${mp.length} &nbsp;|&nbsp; <strong>Total Headcount:</strong> ${totalMp} persons</p>
+<table>
+  <thead><tr><th>#</th><th>Category</th><th>Position / Designation</th><th>Name</th><th>Qty</th><th>Mob. Month</th><th>Role Description</th></tr></thead>
+  <tbody>${mpRows}</tbody>
+  <tfoot><tr class="total-row"><td colspan="4">GRAND TOTAL HEADCOUNT</td><td style="text-align:center">${totalMp}</td><td colspan="2"></td></tr></tfoot>
+</table>
+
+<h1>3. Equipment Plan</h1>
+<p><strong>Equipment Types:</strong> ${eq.length} &nbsp;|&nbsp; <strong>Total Units:</strong> ${totalEq}</p>
+<table>
+  <thead><tr><th>#</th><th>Category</th><th>Equipment / Plant</th><th>Qty</th><th>Unit</th><th>Operator Req.</th><th>Purpose / Remarks</th></tr></thead>
+  <tbody>${eqRows}</tbody>
+  <tfoot><tr class="total-row"><td colspan="3">TOTAL EQUIPMENT UNITS</td><td style="text-align:center">${totalEq}</td><td colspan="3"></td></tr></tfoot>
+</table>
+
+<h1>4. Work Schedule</h1>
+<table>
+  <thead><tr><th>#</th><th>Phase</th><th>Activity / Work Item</th><th>Responsible Team</th><th>Start Month</th><th>End Month</th><th>Duration</th><th>Remarks</th></tr></thead>
+  <tbody>${scRows}</tbody>
+</table>
+
+${ex.org||ex.risks?`<h1>5. Additional Information</h1>
+${ex.org?`<h2>Organogram / Key Personnel</h2><pre style="font-family:Courier New;font-size:9pt;line-height:1.5;background:#f8fafc;padding:12pt;border:1pt solid #e0e4ea">${ex.org}</pre>`:''}
+${ex.risks?`<h2>Key Project Risks</h2><p>${ex.risks.replace(/\n/g,'<br>')}</p>`:''}
+${ex.quality?`<h2>Quality Standards</h2><p>${ex.quality.replace(/\n/g,'<br>')}</p>`:''}
+${ex.safety?`<h2>Safety Requirements</h2><p>${ex.safety.replace(/\n/g,'<br>')}</p>`:''}
+${ex.notes?`<h2>Other Notes</h2><p>${ex.notes.replace(/\n/g,'<br>')}</p>`:''}
+`:''}
+
+<p style="margin-top:40pt;font-size:8pt;color:#666;border-top:1pt solid #e0e4ea;padding-top:8pt">
+This document has been prepared by the Project Management Office. All resource quantities are indicative estimates. 
+Generated on ${new Date().toLocaleString()}.
+</p>
+</body></html>`;
+
+    const blob=new Blob([html],{type:'application/msword'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url; a.download=p.name.replace(/[^a-z0-9]/gi,'_')+'_Resource_Plan.doc';
+    a.click(); URL.revokeObjectURL(url);
+    hideStatus(); toast('Word document downloaded!');
+  },150);
+}
+
+function generateAll(){
+  generatePDF();
+  setTimeout(generateExcel, 800);
+  setTimeout(generateWord, 1400);
+}
+
+// ════════════════════════════════════════════════════════════
+// RESET
+// ════════════════════════════════════════════════════════════
+function resetAll(){
+  if(!confirm('Reset all data? This cannot be undone.')) return;
+  document.querySelectorAll('input,textarea,select').forEach(el=>{
+    if(el.type==='checkbox'||el.type==='radio') el.checked=false;
+    else el.value='';
+  });
+  document.querySelectorAll('.tag').forEach(t=>t.classList.remove('selected'));
+  document.getElementById('mp-body').innerHTML='';
+  document.getElementById('eq-body').innerHTML='';
+  document.getElementById('sc-body').innerHTML='';
+  updateCount('mp'); updateCount('eq'); updateCount('sc');
+  goTo('project');
+  toast('All data reset.');
+}
+
+// ════════════════════════════════════════════════════════════
+// INIT — pre-load project data from the uploaded organogram
+// ════════════════════════════════════════════════════════════
+window.onload=function(){
+  // Pre-fill with project data from the uploaded organogram
+  document.getElementById('proj-name').value='Construction of Clear Water Transmission – 2 Years O&M';
+  document.getElementById('proj-pkg').value='KWASA/KWSP-2/ADB/W-05';
+  document.getElementById('proj-client').value='Khulna Water Supply Authority (KWASA)';
+  document.getElementById('proj-funder').value='Asian Development Bank (ADB)';
+  document.getElementById('proj-location').value='Khulna City, Bangladesh';
+  document.getElementById('proj-type').value='Pipeline / Water Supply';
+  document.getElementById('proj-duration').value='24 Months';
+  document.getElementById('proj-size').value='Approx. 25 km Pipeline';
+  document.getElementById('proj-start').value='2026-03-01';
+  document.getElementById('proj-end').value='2028-02-28';
+  document.getElementById('proj-pm').value='Md. Abdus Salam';
+  document.getElementById('proj-overview').value='This project involves the design verification, construction, testing, commissioning, and two-year operation and maintenance of a clear water transmission pipeline system in Khulna City. The primary objective is to provide reliable, safe, and continuous supply of treated water from the production facility to distribution zones, improving public health and supporting the city\'s long-term water security.';
+  document.querySelectorAll('#scope-tags .tag').forEach(t=>t.classList.add('selected'));
+
+  document.getElementById('extra-org').value=`Project Manager – Md. Abdus Salam
+  Deputy Project Manager – Md. Ariful Islam
+  Assistant Project Manager – Md. Abul Hossain
+  Assistant Project Manager – Md. Saroyar Alom
+  Site Manager (HDD) – Md. Abdul Momin Sarkker
+  Manager (OT) – Kyaw Sha Ching
+  Project Engineer – Md. Mokteruzzaman
+  Project Engineer – Md. Zillur Rahman
+  Project Engineer – Md. Abdul Alim
+  Construction Safety Engineer – Md. Shahidul Islam
+  Safety Supervisor – Atikur Rahman
+  GIS Operator – Md. Mahmudur Rahman Mamun
+  AutoCAD Operator – Bikash Chandra
+  Surveyor – Biddut Kumar
+  Traffic Control Officer – Md. Moniruzzaman
+  Assistant Manager – Dipankar Das
+  Assistant Manager – Munshi Toufiq Ahmed
+  Account & Store Manager – Md. Jamsed Alam`;
+
+  document.getElementById('extra-risks').value=`Underground utility conflicts during HDD works
+Monsoon season delays (June–September)
+Traffic disruption in urban areas during open-cut works
+Material delivery lead times for HDPE pipe
+Subcontractor performance risk
+Utility relocation delays
+Ground condition variations from borehole investigations`;
+
+  document.getElementById('extra-quality').value='ADB EHS Guidelines 2007, ISO 9001:2015, BS EN 805, OISD Standards';
+  document.getElementById('extra-safety').value='Daily toolbox talks mandatory, PPE required at all times, JSA before each activity, incident reporting within 24 hours, weekly HSE inspections';
+
+  loadMpDefaults();
+  loadEqDefaults();
+  loadScDefaults();
+};
+</script>
+</body>
+</html>
